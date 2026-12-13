@@ -12,6 +12,7 @@
   const TICK_MS = 3000;          // how often the bots do things
 
   // ===================== Game data =====================
+  // Each item's picture comes from item-art.js (matched by id). A new item without a picture shows its emoji.
   const ITEMS = [
     { id: 'teddy', name: 'Teddy Bear', emoji: '🧸', value: 40, cat: 'Toys' },
     { id: 'skate', name: 'Skateboard', emoji: '🛹', value: 120, cat: 'Sports' },
@@ -112,13 +113,6 @@
   const shuffle = arr => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-  function shade(hex, amt) {
-    const n = parseInt(hex.slice(1), 16);
-    const c = v => Math.max(0, Math.min(255, v + amt));
-    const r = c(n >> 16), g = c((n >> 8) & 255), b = c(n & 255);
-    return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
-  }
-
   // A tiny random-number maker that always gives the same numbers for the same seed
   function seeded(seed) {
     let h = 0;
@@ -139,238 +133,14 @@
   const BOT_NAMES = ['SkaterSam', 'PixelPenny', 'RocketRiley', 'BubbleBea', 'CaptainKoko', 'DinoDax', 'StarryLuna', 'TurboTeo', 'MangoMia', 'NinjaNoah', 'CosmoCleo', 'WaffleWes'];
   const BOTS = BOT_NAMES.map(name => ({ name, avatar: randomAvatar(seeded(name)) }));
 
-  // ===================== Drawing: characters =====================
-  let svgCount = 0;
-  function avatarSVG(a, opts = {}) {
-    const id = 'av' + (svgCount++);
-    const S = 'stroke="#2b2b2b" stroke-width="2.5" stroke-linejoin="round"';
-    const hc = a.hairColor, sk = a.skin, sc = a.shirtColor, bc = a.bottomColor, ac = a.accColor;
-    let hairBack = '', hairFront = '';
-    const fringe = `<path d="M34 50 Q33 18 60 18 Q87 18 86 50 Q82 33 66 31 Q52 36 40 33 Q35 40 34 50Z" fill="${hc}" ${S}/>`;
-    switch (a.hair) {
-      case 'short': hairFront = fringe; break;
-      case 'spiky': hairFront = `<path d="M34 48 L35 26 L44 31 L47 15 L56 27 L61 10 L67 27 L76 15 L78 31 L86 26 L86 48 Q79 32 60 31 Q42 32 34 48Z" fill="${hc}" ${S}/>`; break;
-      case 'long':
-        hairBack = `<path d="M31 48 Q31 15 60 15 Q89 15 89 48 L92 98 Q60 106 28 98 Z" fill="${hc}" ${S}/>`;
-        hairFront = fringe; break;
-      case 'curly': {
-        let c = '';
-        for (let i = 0; i <= 10; i++) {
-          const ang = Math.PI + (i * Math.PI) / 10;
-          c += `<circle cx="${(60 + 27 * Math.cos(ang)).toFixed(1)}" cy="${(44 + 25 * Math.sin(ang)).toFixed(1)}" r="9" fill="${hc}" ${S}/>`;
-        }
-        hairFront = c + `<path d="M36 44 Q38 24 60 24 Q82 24 84 44 Q72 34 60 35 Q48 34 36 44Z" fill="${hc}"/>`;
-        break;
-      }
-      case 'ponytail':
-        hairBack = `<ellipse cx="89" cy="60" rx="9" ry="21" transform="rotate(-18 89 60)" fill="${hc}" ${S}/>`;
-        hairFront = fringe; break;
-      case 'buns':
-        hairBack = `<circle cx="37" cy="24" r="11" fill="${hc}" ${S}/><circle cx="83" cy="24" r="11" fill="${hc}" ${S}/>`;
-        hairFront = fringe; break;
-      case 'afro':
-        hairBack = `<circle cx="60" cy="40" r="37" fill="${hc}" ${S}/>`;
-        hairFront = `<path d="M34 44 Q40 26 60 26 Q80 26 86 44 Q74 34 60 35 Q46 34 34 44Z" fill="${hc}"/>`; break;
-      default: break;
-    }
-
-    // Legs and bottoms
-    let legs = '', bottomTop = '';
-    if (a.bottom === 'pants') {
-      legs = `<rect x="41" y="106" width="17" height="34" rx="4" fill="${bc}" ${S}/><rect x="62" y="106" width="17" height="34" rx="4" fill="${bc}" ${S}/>`;
-      bottomTop = `<rect x="38" y="104" width="44" height="10" rx="3" fill="${bc}" ${S}/>`;
-    } else if (a.bottom === 'shorts') {
-      legs = `<rect x="44" y="110" width="12" height="30" rx="5" fill="${sk}" ${S}/><rect x="64" y="110" width="12" height="30" rx="5" fill="${sk}" ${S}/>`;
-      bottomTop = `<path d="M38 104 H82 L84 122 H62 L60 114 L58 122 H36 Z" fill="${bc}" ${S}/>`;
-    } else {
-      legs = `<rect x="44" y="110" width="12" height="30" rx="5" fill="${sk}" ${S}/><rect x="64" y="110" width="12" height="30" rx="5" fill="${sk}" ${S}/>`;
-      bottomTop = `<path d="M40 104 H80 L90 128 Q60 134 30 128 Z" fill="${bc}" ${S}/>`;
-    }
-    const shoes = `<ellipse cx="49" cy="142" rx="11" ry="5.5" fill="${a.shoeColor}" ${S}/><ellipse cx="71" cy="142" rx="11" ry="5.5" fill="${a.shoeColor}" ${S}/>`;
-
-    // Arms: skin first, then sleeves on top
-    const arms = `
-      <line x1="40" y1="80" x2="27" y2="106" stroke="#2b2b2b" stroke-width="12.5" stroke-linecap="round"/>
-      <line x1="80" y1="80" x2="93" y2="106" stroke="#2b2b2b" stroke-width="12.5" stroke-linecap="round"/>
-      <line x1="40" y1="80" x2="27" y2="106" stroke="${sk}" stroke-width="8" stroke-linecap="round"/>
-      <line x1="80" y1="80" x2="93" y2="106" stroke="${sk}" stroke-width="8" stroke-linecap="round"/>
-      <line x1="41" y1="78" x2="33" y2="94" stroke="#2b2b2b" stroke-width="15" stroke-linecap="round"/>
-      <line x1="79" y1="78" x2="87" y2="94" stroke="#2b2b2b" stroke-width="15" stroke-linecap="round"/>
-      <line x1="41" y1="78" x2="33" y2="94" stroke="${sc}" stroke-width="10.5" stroke-linecap="round"/>
-      <line x1="79" y1="78" x2="87" y2="94" stroke="${sc}" stroke-width="10.5" stroke-linecap="round"/>`;
-
-    // Torso and top style
-    const torsoPath = 'M38 77 Q40 72 48 71 L72 71 Q80 72 82 77 L84 110 Q60 114 36 110 Z';
-    let top = `<path d="${torsoPath}" fill="${sc}" ${S}/>`;
-    if (a.shirt === 'tee') {
-      top += `<path d="M52 71 Q60 79 68 71" fill="none" stroke="#2b2b2b" stroke-width="2.5"/>`;
-    } else if (a.shirt === 'stripes') {
-      top += `<clipPath id="${id}c"><path d="${torsoPath}"/></clipPath><g clip-path="url(#${id}c)" stroke="#fff" stroke-width="4" opacity=".75">`;
-      for (let y = 80; y < 114; y += 9) top += `<line x1="30" y1="${y}" x2="90" y2="${y}"/>`;
-      top += `</g><path d="${torsoPath}" fill="none" ${S}/><path d="M52 71 Q60 79 68 71" fill="none" stroke="#2b2b2b" stroke-width="2.5"/>`;
-    } else if (a.shirt === 'hoodie') {
-      top += `<path d="M44 72 Q60 92 76 72" fill="${shade(sc, -30)}" ${S}/>
-        <line x1="55" y1="82" x2="54" y2="94" stroke="#2b2b2b" stroke-width="2"/><line x1="65" y1="82" x2="66" y2="94" stroke="#2b2b2b" stroke-width="2"/>
-        <rect x="47" y="96" width="26" height="11" rx="4" fill="${shade(sc, -20)}" ${S}/>`;
-    } else if (a.shirt === 'jacket') {
-      top += `<path d="M53 71 L67 71 L65 111 L55 111 Z" fill="#f7f7f7" ${S}/>
-        <path d="M53 71 L58 84 L55 90" fill="none" stroke="#2b2b2b" stroke-width="2.5"/><path d="M67 71 L62 84 L65 90" fill="none" stroke="#2b2b2b" stroke-width="2.5"/>`;
-    }
-
-    // Head and face
-    const head = `
-      <rect x="53" y="62" width="14" height="12" fill="${sk}" ${S}/>
-      <circle cx="34" cy="49" r="6" fill="${sk}" ${S}/><circle cx="86" cy="49" r="6" fill="${sk}" ${S}/>
-      <circle cx="60" cy="46" r="26" fill="${sk}" ${S}/>`;
-    const eyeDot = (x) => `<circle cx="${x}" cy="48" r="3.4" fill="#2b2b2b"/><circle cx="${x + 1.2}" cy="46.8" r="1.1" fill="#fff"/>`;
-    const eyeArc = (x) => `<path d="M${x - 4} 49 Q${x} 43 ${x + 4} 49" fill="none" stroke="#2b2b2b" stroke-width="2.5" stroke-linecap="round"/>`;
-    let eyes;
-    if (a.eyes === 'happy') eyes = eyeArc(50) + eyeArc(70);
-    else if (a.eyes === 'wink') eyes = eyeDot(50) + eyeArc(70);
-    else eyes = eyeDot(50) + eyeDot(70);
-    const face = eyes + `
-      <circle cx="44" cy="57" r="4" fill="#ff8fa3" opacity=".45"/><circle cx="76" cy="57" r="4" fill="#ff8fa3" opacity=".45"/>
-      <path d="M51 58 Q60 66 69 58" fill="none" stroke="#7a3b2e" stroke-width="2.5" stroke-linecap="round"/>`;
-
-    // Accessories
-    let acc = '';
-    switch (a.acc) {
-      case 'glasses':
-        acc = `<circle cx="50" cy="48" r="7.5" fill="#fff" fill-opacity=".25" stroke="${ac === '#f2f2f2' ? '#2b2b2b' : ac}" stroke-width="2.8"/><circle cx="70" cy="48" r="7.5" fill="#fff" fill-opacity=".25" stroke="${ac === '#f2f2f2' ? '#2b2b2b' : ac}" stroke-width="2.8"/><line x1="57.5" y1="48" x2="62.5" y2="48" stroke="#2b2b2b" stroke-width="2.5"/>`; break;
-      case 'sunglasses':
-        acc = `<rect x="41" y="42" width="17" height="11" rx="4" fill="#222" ${S}/><rect x="62" y="42" width="17" height="11" rx="4" fill="#222" ${S}/><line x1="58" y1="46" x2="62" y2="46" stroke="#2b2b2b" stroke-width="2.5"/><line x1="44" y1="45" x2="48" y2="45" stroke="#fff" stroke-width="1.5" opacity=".7"/>`; break;
-      case 'cap':
-        acc = `<path d="M33 38 Q34 13 60 13 Q86 13 87 38 Z" fill="${ac}" ${S}/><path d="M62 36 L100 38 Q101 45 88 44 L62 42 Z" fill="${shade(ac, -30)}" ${S}/><circle cx="60" cy="13" r="3" fill="${shade(ac, -30)}"/>`; break;
-      case 'beanie':
-        acc = `<path d="M32 40 Q32 11 60 11 Q88 11 88 40 Z" fill="${ac}" ${S}/><rect x="30" y="33" width="60" height="10" rx="4" fill="${shade(ac, -30)}" ${S}/><circle cx="60" cy="9" r="6" fill="${shade(ac, 40)}" ${S}/>`; break;
-      case 'crown':
-        acc = `<polygon points="40,30 42,10 51,21 60,5 69,21 78,10 80,30" fill="#ffd166" stroke="#2b2b2b" stroke-width="2.5" stroke-linejoin="round"/><circle cx="60" cy="22" r="3" fill="#ef476f"/><circle cx="48" cy="25" r="2.2" fill="#118ab2"/><circle cx="72" cy="25" r="2.2" fill="#06d6a0"/>`; break;
-      case 'headphones':
-        acc = `<path d="M31 50 Q30 13 60 13 Q90 13 89 50" fill="none" stroke="#2b2b2b" stroke-width="8"/><path d="M31 50 Q30 13 60 13 Q90 13 89 50" fill="none" stroke="${ac}" stroke-width="4"/><rect x="25" y="40" width="12" height="20" rx="5" fill="${ac}" ${S}/><rect x="83" y="40" width="12" height="20" rx="5" fill="${ac}" ${S}/>`; break;
-      case 'bow':
-        acc = `<path d="M78 22 L64 13 L65 31 Z M78 22 L92 13 L91 31 Z" fill="${ac}" ${S}/><circle cx="78" cy="22" r="4.5" fill="${shade(ac, -30)}" ${S}/>`; break;
-      default: break;
-    }
-
-    const body = hairBack + legs + shoes + arms + top + bottomTop + head + face + hairFront + acc;
-    const viewBox = opts.head ? '22 6 76 76' : '0 0 120 152';
-    return `<svg viewBox="${viewBox}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}</svg>`;
-  }
-
-  // ===================== Drawing: houses and truck =====================
-  function houseSVG(id) {
-    const S = 'stroke="#2b2b2b" stroke-width="3" stroke-linejoin="round"';
-    const shadow = '<ellipse cx="100" cy="151" rx="88" ry="5" fill="rgba(0,0,0,.12)"/>';
-    let g = '';
-    switch (id) {
-      case 'box':
-        g = `<rect x="50" y="86" width="100" height="64" fill="#c99a5b" ${S}/>
-          <polygon points="50,86 28,70 78,70 100,86" fill="#b5874c" ${S}/>
-          <polygon points="150,86 172,70 122,70 100,86" fill="#b5874c" ${S}/>
-          <path d="M86 150 L86 120 Q100 106 114 120 L114 150 Z" fill="#5a3d1e" ${S}/>
-          <text x="58" y="104" font-size="9" font-family="sans-serif" font-weight="700" fill="#7a5530">THIS SIDE UP ↑</text>`;
-        break;
-      case 'tent':
-        g = `<line x1="100" y1="42" x2="100" y2="22" stroke="#2b2b2b" stroke-width="3"/>
-          <polygon points="100,22 118,28 100,34" fill="#ffd166" ${S}/>
-          <polygon points="26,150 100,40 174,150" fill="#5cb85c" ${S}/>
-          <polygon points="100,40 80,150 120,150" fill="#3e8e41" ${S}/>
-          <polygon points="100,86 86,150 114,150" fill="#2b2b2b" opacity=".85"/>`;
-        break;
-      case 'igloo':
-        g = `<path d="M28 150 A72 72 0 0 1 172 150 Z" fill="#eef8ff" ${S}/>
-          <path d="M36 128 H164 M50 106 H150 M72 88 H128" stroke="#9cc9e6" stroke-width="2.5"/>
-          <path d="M70 150 V128 M130 150 V128 M90 128 V106 M115 128 V106 M100 106 V88 M62 106 V88 M138 106 V88" stroke="#9cc9e6" stroke-width="2.5"/>
-          <path d="M76 150 V126 A24 24 0 0 1 124 126 V150 Z" fill="#dff1ff" ${S}/>
-          <path d="M86 150 V130 A14 14 0 0 1 114 130 V150 Z" fill="#2b3a4a"/>`;
-        break;
-      case 'treehouse':
-        g = `<circle cx="56" cy="60" r="34" fill="#4caf50" ${S}/><circle cx="144" cy="60" r="34" fill="#4caf50" ${S}/><circle cx="100" cy="38" r="38" fill="#5cc160" ${S}/>
-          <rect x="88" y="80" width="24" height="70" fill="#8b5a2b" ${S}/>
-          <rect x="64" y="64" width="72" height="40" fill="#d9a066" ${S}/>
-          <polygon points="58,66 100,38 142,66" fill="#a0522d" ${S}/>
-          <rect x="76" y="74" width="16" height="14" fill="#bde0fe" ${S}/><rect x="108" y="74" width="16" height="14" fill="#bde0fe" ${S}/>
-          <line x1="124" y1="104" x2="124" y2="150" stroke="#6b4226" stroke-width="3"/><line x1="138" y1="104" x2="138" y2="150" stroke="#6b4226" stroke-width="3"/>
-          <path d="M124 114 H138 M124 126 H138 M124 138 H138" stroke="#6b4226" stroke-width="3"/>
-          <rect x="93" y="124" width="14" height="26" rx="3" fill="#4a2c1a"/>`;
-        break;
-      case 'beach':
-        g = `<path d="M170 150 Q166 110 178 72" fill="none" stroke="#8b5a2b" stroke-width="7"/>
-          <path d="M178 72 Q158 60 146 72 M178 72 Q196 58 200 76 M178 72 Q170 50 160 50 M178 72 Q190 50 198 54" fill="none" stroke="#3e8e41" stroke-width="6" stroke-linecap="round"/>
-          <rect x="58" y="120" width="8" height="30" fill="#8b5a2b" ${S}/><rect x="134" y="120" width="8" height="30" fill="#8b5a2b" ${S}/>
-          <rect x="50" y="80" width="100" height="42" fill="#7ec8e3" ${S}/>
-          <path d="M50 94 H150 M50 108 H150" stroke="#fff" stroke-width="4" opacity=".7"/>
-          <polygon points="38,82 100,40 162,82" fill="#e9c46a" ${S}/>
-          <path d="M60 74 L66 82 M80 62 L86 76 M100 50 L100 70 M120 62 L114 76 M140 74 L134 82" stroke="#c9a227" stroke-width="2.5"/>
-          <rect x="89" y="94" width="22" height="28" fill="#f4a261" ${S}/>
-          <path d="M88 122 L112 122 L118 150 L82 150 Z" fill="#d9a066" ${S}/>
-          <path d="M86 132 H114 M84 141 H116" stroke="#2b2b2b" stroke-width="2"/>`;
-        break;
-      case 'candy':
-        g = `<rect x="45" y="76" width="110" height="74" fill="#c47a43" ${S}/>
-          <polygon points="35,79 100,28 165,79" fill="#fff5f8" ${S}/>
-          <path d="M42 79 Q48 90 54 79 Q60 90 66 79 Q72 90 78 79 Q84 90 90 79 Q96 90 102 79 Q108 90 114 79 Q120 90 126 79 Q132 90 138 79 Q144 90 150 79 Q156 90 160 79" fill="#fff5f8" stroke="#2b2b2b" stroke-width="2"/>
-          <circle cx="68" cy="56" r="6" fill="#ef476f"/><circle cx="100" cy="46" r="6" fill="#06d6a0"/><circle cx="132" cy="56" r="6" fill="#118ab2"/>
-          <circle cx="62" cy="104" r="9" fill="#ffd166" ${S}/><circle cx="138" cy="104" r="9" fill="#ff6fa8" ${S}/>
-          <path d="M86 150 V116 Q100 102 114 116 V150 Z" fill="#ff6fa8" ${S}/>
-          <line x1="22" y1="150" x2="22" y2="108" stroke="#fff" stroke-width="5"/><circle cx="22" cy="100" r="13" fill="#ef476f" ${S}/><path d="M14 100 Q22 90 30 100 Q22 110 16 104" fill="none" stroke="#fff" stroke-width="2.5"/>`;
-        break;
-      case 'castle':
-        g = `<line x1="45" y1="40" x2="45" y2="18" stroke="#2b2b2b" stroke-width="3"/><polygon points="45,18 62,23 45,28" fill="#ef476f" ${S}/>
-          <line x1="155" y1="40" x2="155" y2="18" stroke="#2b2b2b" stroke-width="3"/><polygon points="155,18 172,23 155,28" fill="#118ab2" ${S}/>
-          <rect x="58" y="70" width="84" height="80" fill="#c3cad5" ${S}/>
-          <path d="M58 70 V60 H70 V70 H82 V60 H94 V70 H106 V60 H118 V70 H130 V60 H142 V70" fill="#c3cad5" ${S}/>
-          <rect x="28" y="50" width="34" height="100" fill="#b0b8c4" ${S}/><rect x="138" y="50" width="34" height="100" fill="#b0b8c4" ${S}/>
-          <path d="M28 50 V40 H36 V50 H45 V40 H53 V50 H62 V40" fill="#b0b8c4" ${S}/><path d="M138 50 V40 H146 V50 H155 V40 H163 V50 H172 V40" fill="#b0b8c4" ${S}/>
-          <rect x="40" y="72" width="10" height="20" rx="5" fill="#2b3a4a"/><rect x="150" y="72" width="10" height="20" rx="5" fill="#2b3a4a"/>
-          <path d="M84 150 V116 A16 16 0 0 1 116 116 V150 Z" fill="#6b4226" ${S}/>
-          <path d="M92 108 V150 M100 101 V150 M108 108 V150 M86 122 H114 M85 136 H115" stroke="#2b2b2b" stroke-width="2"/>`;
-        break;
-      case 'rocket':
-        g = `<path d="M58 150 L70 116 L76 150 Z" fill="#ef476f" ${S}/><path d="M142 150 L130 116 L124 150 Z" fill="#ef476f" ${S}/>
-          <path d="M100 10 Q138 48 134 150 L66 150 Q62 48 100 10 Z" fill="#f4f4f4" ${S}/>
-          <path d="M100 10 Q116 24 124 42 L76 42 Q84 24 100 10 Z" fill="#ef476f" ${S}/>
-          <circle cx="100" cy="72" r="14" fill="#9bd7ff" stroke="#2b2b2b" stroke-width="4"/>
-          <circle cx="100" cy="72" r="5" fill="#fff" opacity=".6"/>
-          <rect x="88" y="112" width="24" height="38" rx="5" fill="#118ab2" ${S}/>`;
-        break;
-      case 'mansion':
-        g = `<rect x="20" y="62" width="160" height="88" fill="#fdf0d5" ${S}/>
-          <polygon points="12,64 100,22 188,64" fill="#577590" ${S}/>
-          <polygon points="66,64 100,44 134,64" fill="#fdf0d5" ${S}/>
-          <rect x="30" y="74" width="18" height="18" fill="#bde0fe" ${S}/><rect x="152" y="74" width="18" height="18" fill="#bde0fe" ${S}/>
-          <rect x="30" y="110" width="18" height="18" fill="#bde0fe" ${S}/><rect x="152" y="110" width="18" height="18" fill="#bde0fe" ${S}/>
-          <rect x="62" y="70" width="8" height="78" fill="#fff" ${S}/><rect x="80" y="70" width="8" height="78" fill="#fff" ${S}/>
-          <rect x="112" y="70" width="8" height="78" fill="#fff" ${S}/><rect x="130" y="70" width="8" height="78" fill="#fff" ${S}/>
-          <rect x="90" y="112" width="20" height="38" fill="#6b4226" ${S}/><line x1="100" y1="112" x2="100" y2="150" stroke="#2b2b2b" stroke-width="2"/>
-          <rect x="54" y="146" width="92" height="6" fill="#ddd" ${S}/>`;
-        break;
-      default: // cottage
-        g = `<rect x="124" y="32" width="15" height="28" fill="#8d5a3b" ${S}/>
-          <rect x="45" y="72" width="110" height="78" fill="#f6d68c" ${S}/>
-          <polygon points="35,76 100,24 165,76" fill="#e4572e" ${S}/>
-          <rect x="56" y="90" width="22" height="20" fill="#bde0fe" ${S}/><rect x="122" y="90" width="22" height="20" fill="#bde0fe" ${S}/>
-          <path d="M67 90 V110 M56 100 H78 M133 90 V110 M122 100 H144" stroke="#2b2b2b" stroke-width="2"/>
-          <rect x="87" y="106" width="26" height="44" rx="3" fill="#8b5a2b" ${S}/>
-          <circle cx="107" cy="129" r="2.5" fill="#ffd166"/>
-          <circle cx="38" cy="140" r="10" fill="#5cb85c" ${S}/><circle cx="162" cy="140" r="10" fill="#5cb85c" ${S}/>`;
-    }
-    return `<svg viewBox="0 0 200 160" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${shadow}${g}</svg>`;
-  }
-
-  function truckSVG() {
-    const S = 'stroke="#2b2b2b" stroke-width="3" stroke-linejoin="round"';
-    const wheel = x => `<g class="wheel"><circle cx="${x}" cy="62" r="11" fill="#2b2b2b"/><circle cx="${x}" cy="62" r="4.5" fill="#ddd"/><line x1="${x}" y1="53" x2="${x}" y2="57" stroke="#ddd" stroke-width="2"/></g>`;
-    return `<svg viewBox="0 0 150 76" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect x="3" y="8" width="96" height="50" rx="6" fill="#ffd166" ${S}/>
-      <text x="51" y="36" text-anchor="middle" font-weight="800" font-size="15" fill="#2b2b2b" font-family="Fredoka, sans-serif">KMC</text>
-      <text x="51" y="49" text-anchor="middle" font-weight="700" font-size="8" fill="#2b2b2b" font-family="Fredoka, sans-serif">DELIVERY</text>
-      <path d="M99 22 H124 L145 40 V58 H99 Z" fill="#ef476f" ${S}/>
-      <path d="M105 28 H121 L134 40 H105 Z" fill="#bde0fe" stroke="#2b2b2b" stroke-width="2"/>
-      <rect x="140" y="46" width="6" height="5" fill="#ffd166"/>
-      ${wheel(30)}${wheel(120)}
-    </svg>`;
-  }
+  // ===================== Pictures =====================
+  // The character, houses and truck are drawn in art.js. The item pictures are in item-art.js.
+  const { avatarSVG, houseSVG, truckSVG, backdropSVG } = window.KMCArt;
+  const ART = window.KMC_ITEM_ART || {};
+  // Picture for an item. If an item has no picture yet, its emoji is used instead.
+  const itemArt = it => ART[it.id] || `<span class="emoji-art">${it.emoji}</span>`;
+  const icon = name => `<span class="ico">${ART[name] || ''}</span>`;
+  const COIN = icon('coin');
 
   // ===================== Saving =====================
   let state = null;
@@ -424,12 +194,12 @@
   function startHTML() {
     const inner = state
       ? `<div class="avatar-frame big" style="background:${state.avatar.bg}">${avatarSVG(state.avatar)}</div>
-         <p>Welcome back, <b>${esc(state.name)}</b>! You have 🪙 <b>${state.coins}</b> coins.</p>
+         <p>Welcome back, <b>${esc(state.name)}</b>! You have ${COIN} <b>${state.coins}</b> coins.</p>
          <button class="btn primary big" data-act="continue">Keep playing ▶</button>
          <button class="btn ghost" data-act="restart-ask">Start a new game</button>`
       : `<button class="btn primary big" data-act="new">Make my character ▶</button>`;
     return `<div class="start"><div class="start-card card">
-      <div class="logo-big">🛍️</div>
+      <div class="logo-big">${ART.logo || '🛍️'}</div>
       <h1>Kids Market Club</h1>
       <p class="tag-line">Buy, sell and trade with play coins. Build your collection and pick your dream house!</p>
       ${inner}
@@ -487,21 +257,21 @@
   function choresLeft() { return Math.max(0, CHORE_COOLDOWN - (Date.now() - (state.lastChore || 0))); }
   function choresLabel() {
     const left = choresLeft();
-    return left > 0 ? `🧹 Chores in ${Math.ceil(left / 1000)}s` : `🧹 Do chores +${CHORE_REWARD}`;
+    return left > 0 ? `${icon('broom')} Chores in ${Math.ceil(left / 1000)}s` : `${icon('broom')} Do chores +${CHORE_REWARD}`;
   }
 
   function gameHTML() {
-    const tabs = [['market', '🛒 Market'], ['stuff', '🎒 My Stuff'], ['house', '🏠 My House']];
+    const tabs = [['market', `${icon('cart')} Market`], ['stuff', `${icon('backpack')} My Stuff`], ['house', `${icon('house')} My House`]];
     let main = '';
     if (ui.tab === 'market') main = marketHTML();
     else if (ui.tab === 'stuff') main = stuffHTML();
     else main = houseHTML();
     return `
       <header class="topbar">
-        <div class="brand">🛍️ <span>Kids Market Club</span></div>
+        <div class="brand">${icon('logo')} <span>Kids Market Club</span></div>
         <div class="top-right">
           <button class="btn" id="chores-btn" data-act="chores" ${choresLeft() > 0 ? 'disabled' : ''}>${choresLabel()}</button>
-          <div class="coins" id="coins">🪙 <b>${state.coins}</b></div>
+          <div class="coins" id="coins">${COIN} <b>${state.coins}</b></div>
           <button class="player-chip" data-act="edit-char" title="Edit your character">
             <span class="avatar-frame mini" style="background:${state.avatar.bg}">${avatarSVG(state.avatar, { head: true })}</span>
             <span>${esc(state.name)}</span>
@@ -512,7 +282,7 @@
         ${tabs.map(([k, l]) => `<button class="tab ${ui.tab === k ? 'active' : ''}" data-act="tab" data-tab="${k}">${l}${k === 'stuff' && state.selling.length ? `<span class="badge">${state.selling.length} for sale</span>` : ''}</button>`).join('')}
       </nav>
       <main class="main">${main}</main>
-      <footer class="foot"><button class="linkbtn" data-act="restart-ask">Start over</button> · Coins are pretend. The other kids are bots.</footer>`;
+      <footer class="foot"><button class="linkbtn" data-act="restart-ask">Start over</button> · Coins are pretend. The other kids are bots. · Item pictures by <a href="https://github.com/jdecked/twemoji" target="_blank" rel="noopener">Twemoji</a> (CC-BY 4.0)</footer>`;
   }
 
   function marketHTML() {
@@ -536,11 +306,11 @@
     else if (l.price >= fair * 1.25) tags += '<span class="tag pricey">Pricey</span>';
     return `<div class="item-card ${fresh ? 'fresh' : ''}">
       <div class="tags">${tags}</div>
-      <div class="item-emoji">${it.emoji}</div>
+      <div class="item-art">${itemArt(it)}</div>
       <div class="item-name">${it.name}</div>
       <div class="item-cond">${CONDITIONS[l.cond].name}</div>
       <div class="seller"><span class="avatar-frame tiny" style="background:${bot.avatar.bg}">${avatarSVG(bot.avatar, { head: true })}</span>${bot.name}</div>
-      <div class="price">🪙 ${l.price}</div>
+      <div class="price">${COIN} ${l.price}</div>
       <div class="card-actions">
         <button class="btn primary" data-act="buy" data-id="${l.lid}" ${state.coins < l.price ? 'disabled' : ''}>Buy</button>
         <button class="btn" data-act="offer" data-id="${l.lid}">Offer</button>
@@ -553,10 +323,10 @@
       const it = itemById(s.itemId);
       return `<div class="item-card">
         <div class="tags"><span class="tag new">For sale</span></div>
-        <div class="item-emoji">${it.emoji}</div>
+        <div class="item-art">${itemArt(it)}</div>
         <div class="item-name">${it.name}</div>
         <div class="item-cond">${CONDITIONS[s.cond].name}</div>
-        <div class="price">🪙 ${s.price}</div>
+        <div class="price">${COIN} ${s.price}</div>
         <div class="waiting">Waiting for a buyer</div>
         <div class="card-actions"><button class="btn" data-act="unlist" data-id="${s.uid}">Take it down</button></div>
       </div>`;
@@ -565,10 +335,10 @@
       const it = itemById(s.itemId);
       return `<div class="item-card">
         <div class="tags"></div>
-        <div class="item-emoji">${it.emoji}</div>
+        <div class="item-art">${itemArt(it)}</div>
         <div class="item-name">${it.name}</div>
         <div class="item-cond">${CONDITIONS[s.cond].name}</div>
-        <div class="worth">Worth about 🪙 ${fairPrice(s.itemId, s.cond)}</div>
+        <div class="worth">Worth about ${COIN} ${fairPrice(s.itemId, s.cond)}</div>
         <div class="card-actions"><button class="btn pink" data-act="sell" data-id="${s.uid}">Sell</button></div>
       </div>`;
     }).join('');
@@ -586,14 +356,14 @@
       let btn;
       if (current) btn = '<button class="btn" disabled>You live here</button>';
       else if (owned) btn = `<button class="btn primary" data-act="move-in" data-id="${x.id}">Move in</button>`;
-      else btn = `<button class="btn yellow" data-act="buy-house" data-id="${x.id}" ${state.coins < x.price ? 'disabled' : ''}>Buy for 🪙 ${x.price}</button>`;
+      else btn = `<button class="btn yellow" data-act="buy-house" data-id="${x.id}" ${state.coins < x.price ? 'disabled' : ''}>Buy for ${COIN} ${x.price}</button>`;
       return `<div class="card house-card ${current ? 'current' : ''}">${houseSVG(x.id)}<b>${x.name}</b>${owned ? '<span class="hint">Owned ✔</span>' : '<span class="hint">&nbsp;</span>'}${btn}</div>`;
     }).join('');
     const log = state.log.slice(0, 15).map(l => `<li>${esc(l.text)}</li>`).join('');
     return `
       <div class="section-head"><h2>My House</h2><p>This is where your deliveries go!</p></div>
       <div class="card house-scene">
-        <div class="scene-sky"><div class="sun"></div>
+        <div class="scene-sky">${backdropSVG()}<div class="cloud c1"></div><div class="cloud c2"></div>
           <div class="scene-house">${houseSVG(h.id)}</div>
           <div class="scene-avatar">${avatarSVG(state.avatar)}</div>
           <div class="scene-ground"></div>
@@ -601,7 +371,7 @@
         <div class="house-name">${esc(state.name)}'s ${h.name}</div>
       </div>
       <div class="stats">
-        <div class="card stat"><b>🪙 ${state.coins}</b>Coins</div>
+        <div class="card stat"><b>${COIN} ${state.coins}</b>Coins</div>
         <div class="card stat"><b>${state.inventory.length + state.selling.length}</b>Items</div>
         <div class="card stat"><b>${state.stats.bought}</b>Bought</div>
         <div class="card stat"><b>${state.stats.sold}</b>Sold</div>
@@ -616,13 +386,14 @@
 
   function updateHeader() {
     const c = $('#coins');
-    if (c) c.innerHTML = `🪙 <b>${state.coins}</b>`;
+    if (c) c.innerHTML = `${COIN} <b>${state.coins}</b>`;
     updateChores();
   }
   function updateChores() {
     const b = $('#chores-btn');
     if (!b || !state) return;
-    b.textContent = choresLabel();
+    const label = choresLabel();
+    if (b.innerHTML !== label) b.innerHTML = label;
     b.disabled = choresLeft() > 0;
   }
   function coinBump() {
@@ -665,7 +436,7 @@
     const [cls, txt] = priceHint(fair, fair);
     openModal(`
       <h3>Sell your ${it.name}</h3>
-      <div class="modal-item"><div class="item-emoji">${it.emoji}</div><div><b>${it.name}</b> · ${CONDITIONS[s.cond].name}<br>Worth about 🪙 ${fair}</div></div>
+      <div class="modal-item"><div class="item-art">${itemArt(it)}</div><div><b>${it.name}</b> · ${CONDITIONS[s.cond].name}<br>Worth about ${COIN} ${fair}</div></div>
       <label for="sell-input"><b>Your price</b></label>
       <div class="price-row">
         <button class="btn" data-act="step" data-target="sell-input" data-step="-5">−</button>
@@ -695,7 +466,7 @@
     const def = Math.min(state.coins, round5(l.price * 0.8));
     openModal(`
       <h3>Make an offer</h3>
-      <div class="modal-item"><div class="item-emoji">${it.emoji}</div><div><b>${it.name}</b> · ${CONDITIONS[l.cond].name}<br>${bot.name} is asking 🪙 ${l.price}</div></div>
+      <div class="modal-item"><div class="item-art">${itemArt(it)}</div><div><b>${it.name}</b> · ${CONDITIONS[l.cond].name}<br>${bot.name} is asking ${COIN} ${l.price}</div></div>
       <label for="offer-input"><b>Your offer</b></label>
       <div class="price-row">
         <button class="btn" data-act="step" data-target="offer-input" data-step="-5">−</button>
@@ -717,7 +488,7 @@
     const offer = parseInt($('#offer-input').value, 10) || 0;
     const face = `<span class="avatar-frame mini" style="background:${bot.avatar.bg}">${avatarSVG(bot.avatar, { head: true })}</span>`;
     if (offer < 1) { box.innerHTML = '<p class="error">Type how many coins you want to offer.</p>'; return; }
-    if (offer > state.coins) { box.innerHTML = `<p class="error">You only have 🪙 ${state.coins} coins.</p>`; return; }
+    if (offer > state.coins) { box.innerHTML = `<p class="error">You only have ${COIN} ${state.coins} coins.</p>`; return; }
     if (offer >= l.price) { doBuy(lid, l.price); return; }
     if (offer >= l.min) {
       box.innerHTML = `<div class="speech">${face}<div><b>${bot.name}:</b> Deal! 🤝</div></div>`;
@@ -726,7 +497,7 @@
     }
     if (offer >= l.price * 0.5) {
       const counter = Math.min(l.price, Math.max(l.min, round5((offer + l.price) / 2)));
-      box.innerHTML = `<div class="speech">${face}<div><b>${bot.name}:</b> Hmm, that's a little low. How about 🪙 ${counter}?
+      box.innerHTML = `<div class="speech">${face}<div><b>${bot.name}:</b> Hmm, that's a little low. How about ${COIN} ${counter}?
         <div class="speech-actions"><button class="btn primary" data-act="buy" data-id="${lid}" data-price="${counter}" ${state.coins < counter ? 'disabled' : ''}>OK, deal!</button></div></div></div>`;
       return;
     }
@@ -738,7 +509,7 @@
     const l = state.market.find(x => x.lid === lid);
     if (!l) { closeModal(); toast('Sorry, that one was just sold! 😮'); return; }
     price = price || l.price;
-    if (state.coins < price) { toast(`You need 🪙 ${price} but you only have ${state.coins}.`); return; }
+    if (state.coins < price) { toast(`You need ${COIN} ${price} but you only have ${state.coins}.`); return; }
     const it = itemById(l.itemId), bot = BOTS[l.seller];
     state.market = state.market.filter(x => x !== l);
     state.coins -= price;
@@ -750,7 +521,7 @@
     closeModal();
     render();
     playDelivery({
-      emoji: it.emoji, houseId: state.house, title: 'Your order is on the way! 🚚',
+      art: itemArt(it), houseId: state.house, title: 'Your order is on the way! 🚚',
       done: `Your <b>${it.name}</b> was delivered to your house! Find it in <b>My Stuff</b>.`
     });
   }
@@ -784,7 +555,7 @@
     state.stats.sold++;
     state.stats.earned += s.price;
     addLog(state, `💰 ${bot.name} bought your ${it.name} for ${s.price} coins`);
-    toast(`🎉 <b>${bot.name}</b> bought your ${it.emoji} ${it.name} for 🪙 ${s.price}!`);
+    toast(`🎉 <b>${bot.name}</b> bought your ${it.name} for ${COIN} ${s.price}!`);
   }
 
   function buyHouse(id) {
@@ -798,7 +569,7 @@
     save();
     render();
     playDelivery({
-      emoji: '🛋️', houseId: id, title: 'Moving day! 🚚',
+      art: ART.couch || '🛋️', houseId: id, title: 'Moving day! 🚚',
       done: `Welcome to your new <b>${h.name}</b>! Your couch made it. 🛋️`
     });
   }
@@ -822,7 +593,7 @@
     save();
     render();
     coinBump();
-    toast(`${chore}. +${CHORE_REWARD} 🪙`);
+    toast(`${chore}. +${CHORE_REWARD} ${COIN}`);
   }
 
   // ===================== Delivery animation =====================
@@ -849,12 +620,12 @@
     openModal(`
       <h3 class="deliv-title">${opt.title}</h3>
       <div class="scene" id="scene">
-        <div class="sun"></div><div class="cloud c1"></div><div class="cloud c2"></div>
+        ${backdropSVG()}<div class="cloud c1"></div><div class="cloud c2"></div>
         <div class="scene-house-d" id="d-house">${houseSVG(opt.houseId)}</div>
         <div class="road"></div>
         <div class="truck" id="truck">${truckSVG()}</div>
-        <div class="parcel" id="parcel">📦</div>
-        <div class="reveal" id="reveal">${opt.emoji}</div>
+        <div class="parcel" id="parcel">${ART.package || '📦'}</div>
+        <div class="reveal" id="reveal">${opt.art}</div>
       </div>
       <p class="deliv-msg" id="deliv-msg">The delivery truck is on its way…</p>
       <div class="modal-actions">
@@ -910,7 +681,7 @@
 
     // 4. Surprise! The item pops out
     parcel.style.visibility = 'hidden';
-    reveal.style.left = (endX - 8) + 'px';
+    reveal.style.left = (endX - 17) + 'px';
     await run(reveal, [
       { transform: 'translateY(0) scale(0)', opacity: 0 },
       { transform: 'translateY(-70px) scale(1.4)', opacity: 1 }
@@ -990,7 +761,7 @@
       ui.screen = 'game';
       ui.tab = 'market';
       render();
-      toast(`Welcome, <b>${esc(name)}</b>! You have 🪙 1000 coins to spend.`);
+      toast(`Welcome, <b>${esc(name)}</b>! You have ${COIN} 1000 coins to spend.`);
     }
     window.scrollTo(0, 0);
   }

@@ -14,6 +14,13 @@ It's a single-player game: the other kids are friendly bots and the coins are pr
 
 - `index.html` - the page
 - `styles.css` - colours, layout and animations
-- `game.js` - all the game logic, the character drawings, the houses and the bots
+- `game.js` - the game rules, the item list, the bots and the screens
+- `art.js` - the drawings made in code: the character, the houses, the delivery truck and the scenery
+- `item-art.js` - the item pictures
+- `favicon.svg` - the little icon in the browser tab
 
 Every change pushed to `main` goes live automatically through Cloudflare Pages.
+
+## Credits
+
+Item pictures and icons are from [Twemoji](https://github.com/jdecked/twemoji), Copyright Twitter, Inc and other contributors, licensed under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/).
