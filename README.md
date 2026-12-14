@@ -7,8 +7,9 @@ A pretend marketplace game at https://kidsmarketclub.com
 - Buy from the bot kids in the Market, make offers, and watch the delivery truck bring it to your house
 - Sell your stuff and pick your own price
 - Collect houses, from a cardboard box to a castle
+- Climb the Leaderboard: everyone who plays is ranked by coins
 
-It's a single-player game: the other kids are friendly bots and the coins are pretend. Progress is saved in your browser.
+The kids selling in the Market are friendly bots and the coins are pretend. Each game is saved in the player's browser. The leaderboard shows only player names, characters, coins and number of houses.
 
 ## Files
 
@@ -18,8 +19,18 @@ It's a single-player game: the other kids are friendly bots and the coins are pr
 - `art.js` - the drawings made in code: the character, the houses, the delivery truck and the scenery
 - `item-art.js` - the item pictures
 - `favicon.svg` - the little icon in the browser tab
+- `functions/api/leaderboard.js` - the leaderboard server, which runs on Cloudflare
 
-Every change pushed to `main` goes live automatically through Cloudflare Pages.
+Every change pushed to `main` goes live automatically through Cloudflare Pages. When you change `game.js`, `art.js`, `item-art.js` or `styles.css`, raise the `?v=` number in `index.html` so browsers pick up the new version.
+
+## Leaderboard
+
+Scores are kept in the Cloudflare D1 database `kidsmarketclub` (table `players`), linked to the site as `DB`.
+
+- Names with rude words are refused. The word list is in both `game.js` and `functions/api/leaderboard.js`; keep them matching.
+- Coins can only go up as fast as the game allows, so typing in a giant number is refused.
+- Players who haven't played for 90 days drop off.
+- To remove a player, open the database Console in Cloudflare and run: `DELETE FROM players WHERE name = 'TheirName';`
 
 ## Credits
 
