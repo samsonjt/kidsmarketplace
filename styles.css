@@ -296,6 +296,30 @@ p { margin: 0 0 8px; }
 .log li { padding: 8px 0; border-bottom: 2px dashed #ddd; }
 .log li:last-child { border-bottom: none; }
 
+/* ---------- Leaderboard ---------- */
+.lb-card { overflow: hidden; }
+.lb-list { list-style: none; margin: 0; padding: 0; }
+.lb-row {
+  display: grid;
+  grid-template-columns: 40px 34px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 2px dashed #e5e5e5;
+}
+.lb-row:last-child { border-bottom: none; }
+.lb-row.podium { background: #fffaf0; }
+.lb-row.me { background: #e3f5ff; box-shadow: inset 5px 0 0 var(--blue); }
+.lb-rank { display: flex; justify-content: center; font-size: 1.6rem; }
+.lb-num { font-size: 1.05rem; font-weight: 700; color: #666; }
+.lb-name { font-weight: 600; font-size: 1.05rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-you { background: var(--blue); color: #fff; border-radius: 999px; font-size: .72rem; padding: 1px 8px; margin-left: 4px; vertical-align: 2px; }
+.lb-houses { font-size: .9rem; color: #666; white-space: nowrap; }
+.lb-coins { font-weight: 700; font-size: 1.1rem; white-space: nowrap; min-width: 82px; text-align: right; }
+.lb-gap { text-align: center; color: #999; padding: 2px; }
+.lb-empty { padding: 28px; text-align: center; color: #666; }
+.lb-foot { margin-top: 12px; text-align: center; }
+
 /* ---------- Modals ---------- */
 .modal-back {
   position: fixed;
@@ -445,7 +469,12 @@ p { margin: 0 0 8px; }
   .create-preview { position: static; }
   .brand span:not(.ico) { display: none; }
   .tabs { gap: 6px; padding: 12px 8px; }
-  .tab { padding: 8px 10px; font-size: .95rem; }
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .tab { padding: 6px 2px; font-size: .82rem; display: flex; flex-direction: column; align-items: center; gap: 2px; line-height: 1.1; }
+  .tab .ico { width: 1.5em; height: 1.5em; }
+  .lb-row { grid-template-columns: 30px 34px 1fr auto; gap: 8px; padding: 9px 10px; }
+  .lb-houses { display: none; }
+  .lb-coins { min-width: 0; }
   .badge { display: none; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .scene-house { width: 220px; transform: translateX(-70%); }

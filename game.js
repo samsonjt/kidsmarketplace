@@ -10,6 +10,8 @@
   const CHORE_REWARD = 25;
   const CHORE_COOLDOWN = 45000; // 45 seconds
   const TICK_MS = 3000;          // how often the bots do things
+  const LEADERBOARD_URL = '/api/leaderboard';
+  const SYNC_EVERY = 15000;      // send your coins to the leaderboard at most this often
 
   // ===================== Game data =====================
   // Each item's picture comes from item-art.js (matched by id). A new item without a picture shows its emoji.
@@ -142,6 +144,21 @@
   const icon = name => `<span class="ico">${ART[name] || ''}</span>`;
   const COIN = icon('coin');
 
+  // ===================== Name check =====================
+  // The same word check the leaderboard uses (functions/api/leaderboard.js). Keep the two lists matching.
+  const BLOCKED = ['fuck', 'fuk', 'shit', 'bitch', 'btch', 'cunt', 'dick', 'cock', 'pussy', 'penis', 'vagina', 'boob', 'tits',
+    'sex', 'porn', 'nude', 'naked', 'slut', 'whore', 'bastard', 'asshole', 'butthole', 'piss', 'fag', 'nigg', 'retard', 'spaz',
+    'nazi', 'hitler', 'kkk', 'murder', 'suicide', 'weed', 'cocaine', 'stupid', 'idiot', 'loser', 'ugly', 'fatso', 'wtf', 'stfu',
+    'poop', 'damn'];
+  const ALLOWED_WORDS = ['peacock', 'cockatoo', 'cockatiel', 'dickens', 'scunthorpe', 'essex', 'sussex'];
+  function nameIsKind(name) {
+    let lower = name.toLowerCase().replace(/\s+/g, '');
+    for (const w of ALLOWED_WORDS) lower = lower.split(w).join('_');
+    const flat = lower.replace(/0/g, 'o').replace(/1/g, 'i').replace(/3/g, 'e').replace(/4/g, 'a').replace(/5/g, 's').replace(/7/g, 't').replace(/8/g, 'b');
+    const plain = lower.replace(/[0-9]/g, '');
+    return !BLOCKED.some(w => flat.includes(w) || plain.includes(w));
+  }
+
   // ===================== Saving =====================
   let state = null;
   const ui = { screen: 'start', tab: 'market', filter: 'All', draft: null, editing: false };
@@ -152,9 +169,20 @@
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(SAVE_KEY));
-      if (s && s.name && s.avatar && Array.isArray(s.inventory)) return s;
+      if (s && s.name && s.avatar && Array.isArray(s.inventory)) {
+        if (!s.pid) s.pid = playerId(); // games saved before the leaderboard existed
+        return s;
+      }
     } catch (e) { /* ignore */ }
     return null;
+  }
+
+  // A secret random id so the leaderboard knows which score is yours
+  function playerId() {
+    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    const bytes = new Uint8Array(28);
+    (window.crypto || {}).getRandomValues ? crypto.getRandomValues(bytes) : bytes.forEach((_, i) => { bytes[i] = Math.random() * 256; });
+    return Array.from(bytes, b => chars[b % chars.length]).join('');
   }
 
   function addLog(s, text) {
@@ -173,7 +201,7 @@
 
   function newGame(name, avatar) {
     const s = {
-      v: 1, name, avatar, coins: START_COINS, inventory: [], selling: [], market: [],
+      v: 1, pid: playerId(), name, avatar, coins: START_COINS, inventory: [], selling: [], market: [],
       house: 'cottage', owned: ['cottage'], log: [],
       stats: { bought: 0, sold: 0, earned: 0, spent: 0 }, lastChore: 0, created: Date.now()
     };
@@ -203,7 +231,7 @@
       <h1>Kids Market Club</h1>
       <p class="tag-line">Buy, sell and trade with play coins. Build your collection and pick your dream house!</p>
       ${inner}
-      <p class="fine">It's just a game: the coins are pretend and the other kids in the market are friendly bots.</p>
+      <p class="fine">It's just a game: the coins are pretend and the kids selling in the Market are friendly bots. The leaderboard shows real players by their made-up names.</p>
     </div></div>`;
   }
 
@@ -232,7 +260,7 @@
           <input id="name-input" maxlength="16" value="${esc(d.name)}" autocomplete="off" spellcheck="false">
           <button class="btn" data-act="random-name" title="Pick a random name" aria-label="Pick a random name">🎲</button>
         </div>
-        <p class="hint">Make up a fun name. Don't use your real name!</p>
+        <p class="hint">Make up a fun name. Don't use your real name! Your player name shows on the leaderboard.</p>
         <p class="error" id="name-error"></p>
         <button class="btn primary big" data-act="create-done">${ui.editing ? 'Save ✔' : "Let's go! ▶"}</button>
         ${ui.editing ? '<button class="btn ghost" data-act="create-cancel">Cancel</button>' : ''}
@@ -261,10 +289,11 @@
   }
 
   function gameHTML() {
-    const tabs = [['market', `${icon('cart')} Market`], ['stuff', `${icon('backpack')} My Stuff`], ['house', `${icon('house')} My House`]];
+    const tabs = [['market', `${icon('cart')} Market`], ['stuff', `${icon('backpack')} My Stuff`], ['house', `${icon('house')} My House`], ['leaders', `${icon('trophy')} Leaders`]];
     let main = '';
     if (ui.tab === 'market') main = marketHTML();
     else if (ui.tab === 'stuff') main = stuffHTML();
+    else if (ui.tab === 'leaders') main = leadersHTML();
     else main = houseHTML();
     return `
       <header class="topbar">
@@ -282,7 +311,7 @@
         ${tabs.map(([k, l]) => `<button class="tab ${ui.tab === k ? 'active' : ''}" data-act="tab" data-tab="${k}">${l}${k === 'stuff' && state.selling.length ? `<span class="badge">${state.selling.length} for sale</span>` : ''}</button>`).join('')}
       </nav>
       <main class="main">${main}</main>
-      <footer class="foot"><button class="linkbtn" data-act="restart-ask">Start over</button> · Coins are pretend. The other kids are bots. · Item pictures by <a href="https://github.com/jdecked/twemoji" target="_blank" rel="noopener">Twemoji</a> (CC-BY 4.0)</footer>`;
+      <footer class="foot"><button class="linkbtn" data-act="restart-ask">Start over</button> · Coins are pretend. The kids in the Market are bots. · Item pictures by <a href="https://github.com/jdecked/twemoji" target="_blank" rel="noopener">Twemoji</a> (CC-BY 4.0)</footer>`;
   }
 
   function marketHTML() {
@@ -704,6 +733,7 @@
   // ===================== The bots =====================
   function tick() {
     if (!state || ui.screen !== 'game') return;
+    sendScore(false);
     const now = Date.now();
     let marketChanged = false, sold = false;
 
@@ -732,6 +762,110 @@
     else if (marketChanged && ui.tab === 'market') render();
   }
 
+  // ===================== Leaderboard =====================
+  // Your player name, character, coins and number of houses are sent to the leaderboard.
+  // Nothing else about you is sent.
+  const board = { status: 'idle', data: null, lastSent: 0, lastSig: '', sending: false, nameRefused: false };
+  const ALLOWED_AVATAR = {
+    skin: SKINS, hair: HAIRS, hairColor: HAIR_COLORS, eyes: EYES, shirt: SHIRTS, shirtColor: CLOTH_COLORS,
+    bottom: BOTTOMS, bottomColor: CLOTH_COLORS, shoeColor: CLOTH_COLORS, acc: ACCS, accColor: CLOTH_COLORS, bg: BGS
+  };
+  // Only draw characters made from the game's own options
+  function safeAvatar(a) {
+    if (!a || typeof a !== 'object') return null;
+    for (const k of Object.keys(ALLOWED_AVATAR)) if (!ALLOWED_AVATAR[k].includes(a[k])) return null;
+    return a;
+  }
+  const online = () => location.protocol.startsWith('http');
+  const scoreSig = () => [state.name, state.coins, state.owned.length, JSON.stringify(state.avatar)].join('|');
+
+  async function sendScore(force) {
+    if (!state || !online() || board.sending) return null;
+    const sig = scoreSig();
+    if (!force && (sig === board.lastSig || Date.now() - board.lastSent < SYNC_EVERY)) return null;
+    board.sending = true;
+    try {
+      const res = await fetch(LEADERBOARD_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: state.pid, name: state.name, coins: state.coins, houses: state.owned.length, avatar: state.avatar })
+      });
+      board.lastSent = Date.now();
+      const data = await res.json().catch(() => null);
+      if (res.ok && data && data.top) {
+        board.lastSig = sig;
+        board.nameRefused = false;
+        return data;
+      }
+      if (data && data.error === 'name') board.nameRefused = true;
+      board.lastSig = sig; // don't keep re-sending a score that was refused
+      return null;
+    } catch (e) {
+      return null;
+    } finally {
+      board.sending = false;
+    }
+  }
+
+  async function loadBoard() {
+    board.status = 'loading';
+    if (ui.tab === 'leaders') render();
+    let data = await sendScore(true);
+    if (!data && online()) {
+      try {
+        const res = await fetch(LEADERBOARD_URL);
+        if (res.ok) data = await res.json();
+      } catch (e) { /* offline */ }
+    }
+    board.data = data;
+    board.status = data && data.top ? 'ready' : 'error';
+    if (ui.tab === 'leaders' && ui.screen === 'game') render();
+  }
+
+  function removeFromBoard(pid) {
+    if (!pid || !online()) return;
+    fetch(LEADERBOARD_URL, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: pid }) }).catch(() => {});
+  }
+
+  function leadersHTML() {
+    const head = `<div class="section-head"><h2>Leaderboard</h2><p>Who has the most coins? Everyone playing Kids Market Club is on here.</p></div>`;
+    if (board.status === 'loading' && !board.data) return head + '<div class="card lb-empty">Loading the leaderboard…</div>';
+    if (board.status === 'error' || !board.data) {
+      return head + `<div class="card lb-empty">The leaderboard can't load right now.<br><button class="btn" data-act="lb-refresh" style="margin-top:12px">Try again</button></div>`;
+    }
+    const d = board.data, you = d.you;
+    const medal = r => r === 1 ? icon('gold') : r === 2 ? icon('silver') : r === 3 ? icon('bronze') : `<span class="lb-num">${r}</span>`;
+    let youShown = false;
+    const rows = d.top.map((p, i) => {
+      const rank = i + 1;
+      const isYou = you && rank === you.rank && p.name === you.name && p.coins === you.coins;
+      if (isYou) youShown = true;
+      const av = safeAvatar(p.avatar);
+      return `<li class="lb-row ${isYou ? 'me' : ''} ${rank <= 3 ? 'podium' : ''}">
+        <span class="lb-rank">${medal(rank)}</span>
+        <span class="avatar-frame mini" style="background:${av ? av.bg : '#f1f1f1'}">${av ? avatarSVG(av, { head: true }) : ''}</span>
+        <span class="lb-name">${esc(p.name)}${isYou ? ' <span class="lb-you">You!</span>' : ''}</span>
+        <span class="lb-houses" title="Houses">${icon('house')} ${Number(p.houses) || 1}</span>
+        <span class="lb-coins">${COIN} ${Number(p.coins) || 0}</span>
+      </li>`;
+    }).join('');
+    let yourRow = '';
+    if (you && !youShown) {
+      yourRow = `<li class="lb-gap">⋯</li><li class="lb-row me">
+        <span class="lb-rank"><span class="lb-num">${you.rank}</span></span>
+        <span class="avatar-frame mini" style="background:${state.avatar.bg}">${avatarSVG(state.avatar, { head: true })}</span>
+        <span class="lb-name">${esc(state.name)} <span class="lb-you">You!</span></span>
+        <span class="lb-houses">${icon('house')} ${state.owned.length}</span>
+        <span class="lb-coins">${COIN} ${you.coins}</span></li>`;
+    }
+    let note = '';
+    if (board.nameRefused) note = `<p class="ph no">Your player name can't go on the leaderboard. <button class="linkbtn" data-act="edit-char">Pick a new name</button> to join in!</p>`;
+    else if (!you) note = `<p class="hint">Your score couldn't be added just now. It'll try again in a moment.</p>`;
+    return head + note + `
+      <div class="card lb-card"><ol class="lb-list">${rows || '<li class="lb-empty">Nobody is on the leaderboard yet. You could be first!</li>'}${yourRow}</ol></div>
+      <p class="hint lb-foot">${d.total} player${d.total === 1 ? '' : 's'} so far · <button class="linkbtn" data-act="lb-refresh">Refresh</button> · Only player names, characters and coins are shown.</p>`;
+  }
+
   // ===================== Clicks =====================
   function startCreate(editing) {
     ui.editing = editing;
@@ -748,6 +882,7 @@
     const err = $('#name-error');
     if (name.length < 3) { err.textContent = 'Your name needs at least 3 letters.'; return; }
     if (!/^[A-Za-z0-9 ]+$/.test(name)) { err.textContent = 'Use only letters, numbers and spaces.'; return; }
+    if (!nameIsKind(name)) { err.textContent = "That name isn't allowed. Try a different one!"; return; }
     if (ui.editing) {
       state.name = name;
       state.avatar = ui.draft.avatar;
@@ -755,9 +890,11 @@
       ui.screen = 'game';
       render();
       toast('Looking good! ✨');
+      sendScore(true).then(data => { if (data) { board.data = data; board.status = 'ready'; if (ui.tab === 'leaders') render(); } });
     } else {
       state = newGame(name, ui.draft.avatar);
       save();
+      sendScore(true);
       ui.screen = 'game';
       ui.tab = 'market';
       render();
@@ -801,7 +938,8 @@
       case 'create-done': finishCreate(); break;
       case 'create-cancel': ui.screen = 'game'; render(); break;
       case 'edit-char': startCreate(true); break;
-      case 'tab': ui.tab = d.tab; render(); break;
+      case 'tab': ui.tab = d.tab; render(); if (d.tab === 'leaders') loadBoard(); window.scrollTo(0, 0); break;
+      case 'lb-refresh': loadBoard(); break;
       case 'filter': ui.filter = d.cat; render(); break;
       case 'buy': doBuy(d.id, d.price ? Number(d.price) : 0); break;
       case 'offer': openOffer(d.id); break;
@@ -817,6 +955,8 @@
       case 'restart-ask': askRestart(); break;
       case 'restart':
         closeModal();
+        if (state) removeFromBoard(state.pid);
+        board.data = null; board.lastSig = ''; board.status = 'idle';
         try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* ignore */ }
         state = null;
         startCreate(false);
